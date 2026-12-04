@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project architecture
+
+- Keep ShadowWall's seeded tenant fixtures and local inspection logic in browser-safe pure modules, with UI state owned by the console; this keeps raw prompts in memory only and leaves a clear seam for a future authenticated Cloud integration.
