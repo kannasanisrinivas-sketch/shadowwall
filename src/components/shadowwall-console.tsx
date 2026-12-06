@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
 import {
   Activity,
   ArrowRight,
@@ -574,9 +574,9 @@ function GovernanceView({
   onMessage,
 }: {
   apps: AiApplication[];
-  setApps: React.Dispatch<React.SetStateAction<AiApplication[]>>;
+  setApps: Dispatch<SetStateAction<AiApplication[]>>;
   rules: CustomRule[];
-  setRules: React.Dispatch<React.SetStateAction<CustomRule[]>>;
+  setRules: Dispatch<SetStateAction<CustomRule[]>>;
   policy: PolicyPreset;
   setPolicy: (value: PolicyPreset) => void;
   role: Role;
@@ -905,7 +905,7 @@ export function ShadowWallConsole() {
   const currentOrg = organization ?? { name: "FinCorp Global", sector: "Financial services", region: "North America", trust: 94, inspected: 0, blocked: 0, redacted: 0, tools: 0, alerts: 0 };
   const visibleEvents = events.filter((event) => event.organization === currentOrg.name);
   const activeEvent = selectedEventId ? events.find((event) => event.id === selectedEventId) ?? null : null;
-  const filteredNav = navItems.filter((item) => role === "Super Admin" || item.id !== "admin" && item.id !== "governance" && (role === "Department Manager" || item.id !== "people"));
+  const filteredNav = navItems.filter((item) => role === "Super Admin" || item.id !== "admin" && (role === "Department Manager" || item.id !== "people"));
   const activeTitle = viewTitles[activeView];
   const openAlerts = visibleEvents.filter((event) => event.status === "Open" || event.status === "Investigating");
 
@@ -948,7 +948,6 @@ export function ShadowWallConsole() {
     setRole(value);
     if (value !== "Super Admin" && activeView === "admin") setActiveView("dashboard");
     if (value === "Employee" && activeView === "people") setActiveView("dashboard");
-    if (value !== "Super Admin" && activeView === "governance") setActiveView("dashboard");
   };
 
   const handlePrint = () => {
