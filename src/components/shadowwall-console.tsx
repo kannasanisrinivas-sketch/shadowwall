@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
 import {
   Activity,
   ArrowRight,
@@ -265,6 +265,161 @@ function EventRows({ events, onOpen }: { events: SecurityEvent[]; onOpen: (id: s
         ))}
       </TableBody>
     </Table>
+  );
+}
+
+function ScreenshotInspector({ policy, rules, onMessage }: { policy: PolicyPreset; rules: CustomRule[]; onMessage: (message: string) => void }) {
+  const [imageSource, setImageSource] = useState("");
+  const [imageName, setImageName] = useState("");
+  const [scanResult, setScanResult] = useState<ScanResult | null>(null);
+  const [confidence, setConfidence] = useState(0);
+  const [processing, setProcessing] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [statusMessage, setStatusMessage] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const previewUrl = useRef<string | null>(null);
+
+  useEffect(() => () => {
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+  }, []);
+
+  const keepPreview = (file: File) => {
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+    const url = URL.createObjectURL(file);
+    previewUrl.current = url;
+    setImageSource(url);
+    setImageName(file.name);
+    setScanResult(null);
+    setStatusMessage("");
+  };
+
+  const inspectImage = async (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      setStatusMessage("Choose an image file.");
+      return;
+    }
+    if (file.size > 12_000_000) {
+      setStatusMessage("Choose an image smaller than 12 MB.");
+      return;
+    }
+    keepPreview(file);
+    setProcessing(true);
+    setProgress(0);
+    setStatusMessage("Loading the local OCR engine…");
+    let extractedText = "";
+    let averageConfidence = 0;
+    try {
+      const { createWorker } = await import("tesseract.js");
+      const worker = await createWorker("eng", 1, {
+        logger: (message) => {
+          if (message.status === "recognizing text") setProgress(Math.round(message.progress * 100));
+          if (message.status === "loading language traineddata") setStatusMessage("Loading English recognition data…");
+        },
+      });
+      try {
+        const output = await worker.recognize(file);
+        extractedText = output.data.text;
+        const words = output.data.words ?? [];
+        averageConfidence = words.length ? Math.round(words.reduce((total, word) => total + word.confidence, 0) / words.length) : 0;
+      } finally {
+        await worker.terminate();
+      }
+      if (!extractedText.trim()) {
+        setStatusMessage("No readable text was found in this image.");
+        setScanResult(null);
+        return;
+      }
+      setScanResult(scanPrompt(extractedText, policy, rules));
+      setConfidence(averageConfidence);
+      setStatusMessage("OCR inspection complete. Sensitive content is masked in the preview.");
+    } catch {
+      setStatusMessage("OCR could not process this image. Try a clear PNG or JPEG screenshot.");
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const simulateScreenshot = () => {
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+    previewUrl.current = null;
+    setImageSource("simulation");
+    setImageName("confidential-screenshot-sample.png");
+    setProcessing(true);
+    setProgress(0);
+    setStatusMessage("Simulating screenshot OCR…");
+    setScanResult(null);
+    const extractedText = "SHADOWWALL CONFIDENTIAL RECORD\nName: Riley Chen\nPAN: ABCDE1234F\nService API key: sk-demo-0123456789abcdef\nPurpose: account verification";
+    window.setTimeout(() => {
+      const result = scanPrompt(extractedText, policy, rules);
+      setScanResult(result);
+      setConfidence(98);
+      setProgress(100);
+      setProcessing(false);
+      setStatusMessage("Simulated OCR found a PAN and API key. Both values are masked locally.");
+      onMessage("Confidential screenshot simulation complete.");
+    }, 420);
+  };
+
+  const clearImage = () => {
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+    previewUrl.current = null;
+    setImageSource("");
+    setImageName("");
+    setScanResult(null);
+    setStatusMessage("");
+    setProgress(0);
+  };
+
+  const decisionTone = scanResult?.decision === "BLOCK" ? "border-critical/25 bg-critical/5 text-critical" : scanResult?.decision === "REDACT & ALLOW" ? "border-primary/25 bg-primary/5 text-primary" : scanResult?.decision === "WARN" ? "border-high/25 bg-high/5 text-high" : "border-success/25 bg-success/5 text-success";
+
+  return (
+    <div className="space-y-4">
+      <div className="grid items-start gap-4 xl:grid-cols-[1.05fr_0.95fr]">
+        <section className="surface-frame min-w-0">
+          <PanelTitle icon={Eye} title="Screenshot & Image OCR Inspector" action={<Badge variant="outline" className="gap-1.5 border-success/25 bg-success/5 text-[0.65rem] text-success"><LockKeyhole className="size-3" /> LOCAL OCR</Badge>} />
+          <div className="space-y-4 p-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={processing}><Upload /> Upload image</Button>
+              <Button onClick={simulateScreenshot} disabled={processing}><ScanSearch /> Simulate Confidential Screenshot (PAN Card + API Key)</Button>
+              <input ref={fileRef} type="file" accept="image/*" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void inspectImage(file); event.currentTarget.value = ""; }} />
+            </div>
+            {imageSource ? <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2"><span className="truncate text-xs font-medium">{imageName}</span><Button variant="ghost" size="sm" onClick={clearImage} disabled={processing}><X /> Clear</Button></div>
+              <div className="scan-grid relative flex min-h-56 items-center justify-center overflow-hidden rounded-md border border-border bg-background p-3">
+                {imageSource === "simulation" ? <div className={`w-full max-w-md rounded-md border border-border bg-card p-5 shadow-sm ${scanResult ? "blur-[2px]" : ""}`}>
+                  <div className="flex items-center justify-between border-b border-border pb-3"><div><div className="font-display text-sm font-bold text-foreground">SHADOWWALL</div><div className="mt-0.5 text-[0.62rem] uppercase text-muted-foreground">Confidential identity record</div></div><span className="grid size-9 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">RC</span></div>
+                  <div className="grid grid-cols-2 gap-3 py-4 text-xs"><div><div className="text-[0.62rem] uppercase text-muted-foreground">Name</div><div className="mt-1 font-medium">Riley Chen</div></div><div><div className="text-[0.62rem] uppercase text-muted-foreground">PAN</div><div className="mono mt-1">ABCDE1234F</div></div></div>
+                  <div className="rounded-sm bg-muted/50 px-3 py-2"><div className="text-[0.62rem] uppercase text-muted-foreground">Service API key</div><div className="mono mt-1 break-all text-[0.68rem]">sk-demo-0123456789abcdef</div></div>
+                  <div className="mt-3 text-[0.62rem] text-muted-foreground">Account verification · Internal use</div>
+                </div> : <img src={imageSource} alt="Uploaded screenshot preview" className={`max-h-72 w-full object-contain ${scanResult ? "blur-[2px]" : ""}`} />}
+                {scanResult ? <div className="absolute inset-x-3 bottom-3 flex items-center justify-center"><Badge variant="outline" className="border-primary/30 bg-background/95 text-primary">Sensitive content masked in preview</Badge></div> : null}
+              </div>
+            </div> : <button type="button" onClick={() => fileRef.current?.click()} className="flex min-h-56 w-full flex-col items-center justify-center rounded-md border border-dashed border-border bg-background/50 px-5 text-center transition-colors hover:border-primary/50 hover:bg-primary/5">
+              <span className="grid size-10 place-items-center rounded-md bg-secondary text-primary"><Upload className="size-5" /></span>
+              <span className="mt-3 text-sm font-medium">Choose a screenshot or image</span>
+              <span className="mt-1 text-xs text-muted-foreground">PNG, JPEG, WebP · up to 12 MB</span>
+            </button>}
+            {processing ? <div className="space-y-2"><div className="flex justify-between gap-3 text-xs text-muted-foreground"><span>{statusMessage}</span><span className="font-mono">{progress}%</span></div><Progress value={progress} className="h-1.5" /></div> : null}
+            {!processing && statusMessage ? <div className={`flex items-start gap-2 rounded-md border px-3 py-2.5 text-xs leading-5 ${scanResult ? "border-success/20 bg-success/5 text-muted-foreground" : "border-high/20 bg-high/5 text-muted-foreground"}`}><CircleAlert className="mt-0.5 size-3.5 shrink-0 text-primary" />{statusMessage}</div> : null}
+            <div className="flex items-start gap-2 text-[0.68rem] leading-5 text-muted-foreground"><LockKeyhole className="mt-0.5 size-3.5 shrink-0 text-success" />Image pixels are processed in this browser. OCR language data loads on demand; images are not sent to ShadowWall.</div>
+          </div>
+        </section>
+
+        <section className="surface-frame min-w-0">
+          <PanelTitle icon={ShieldAlert} title="OCR security findings" action={scanResult?.severity ? <SeverityBadge severity={scanResult.severity} /> : null} />
+          {scanResult ? <div className="space-y-4 p-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="surface-soft p-3"><div className="text-[0.65rem] uppercase text-muted-foreground">Risk score</div><div className="mt-1.5 font-display text-2xl font-semibold">{scanResult.score}<span className="ml-1 text-xs font-normal text-muted-foreground">/ 100</span></div><Progress value={scanResult.score} className="mt-2 h-1.5" /></div>
+              <div className="surface-soft p-3"><div className="text-[0.65rem] uppercase text-muted-foreground">OCR confidence</div><div className="mt-1.5 font-display text-2xl font-semibold">{confidence}<span className="ml-1 text-xs font-normal text-muted-foreground">%</span></div><div className="mt-2 text-[0.68rem] text-muted-foreground">{scanResult.classification} data</div></div>
+            </div>
+            <div className={`rounded-md border px-3 py-3 ${decisionTone}`}><div className="flex items-center gap-2 text-xs font-semibold"><ShieldCheck className="size-4" /> Enforcement decision</div><div className="mt-1 font-display text-xl font-semibold">{scanResult.decision}</div><div className="mt-1 text-[0.68rem] text-muted-foreground">Policy preset · {policy}</div></div>
+            <div><div className="mb-2 text-[0.68rem] font-semibold uppercase text-muted-foreground">Detected categories</div><div className="flex flex-wrap gap-1.5">{scanResult.categories.length ? scanResult.categories.map((category) => <Badge key={category} variant="secondary" className="font-normal">{category}</Badge>) : <span className="text-xs text-muted-foreground">No sensitive patterns detected.</span>}</div></div>
+            <div><div className="mb-2 flex items-center justify-between gap-2"><div className="text-[0.68rem] font-semibold uppercase text-muted-foreground">Auto-redacted OCR text</div><Badge variant="outline" className="text-[0.62rem] text-success">REDACTED</Badge></div><pre className="console-scroll max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-background px-3 py-2.5 font-mono text-[0.68rem] leading-5">{scanResult.sanitizedText}</pre></div>
+            <div><div className="mb-2 text-[0.68rem] font-semibold uppercase text-muted-foreground">Compliance mapping</div><div className="flex flex-wrap gap-1.5"><Badge variant="outline">GDPR Art. 32</Badge><Badge variant="outline">ISO 27001 A.8.12</Badge><Badge variant="outline">DPDP Act safeguards</Badge></div></div>
+          </div> : <EmptyState icon={Fingerprint} title="No image inspected" detail="Findings, classification, and compliance mappings appear after OCR inspection." />}
+        </section>
+      </div>
+    </div>
   );
 }
 
@@ -557,7 +712,7 @@ function FirewallView({
           { icon: Code2, label: "Prompt injection", detail: "Jailbreak and instruction override patterns", color: "text-primary" },
         ].map((item) => <div key={item.label} className="surface-frame flex items-center gap-3 p-4"><span className="grid size-9 place-items-center rounded-md bg-secondary"><item.icon className={`size-4 ${item.color}`} /></span><div><div className="text-sm font-medium">{item.label}</div><div className="mt-0.5 text-xs text-muted-foreground">{item.detail}</div></div></div>)}
       </div>
-      <div className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2.5 text-xs leading-5 text-muted-foreground"><CircleAlert className="mt-0.5 size-3.5 shrink-0 text-primary" /> This preview reads text files locally. Image and PDF OCR and connections to AI providers are not active.</div>
+      <ScreenshotInspector policy={policy} rules={rules} onMessage={onMessage} />
     </div>
   );
 }

@@ -31,6 +31,16 @@ describe("ShadowWall local prompt inspection", () => {
     expect(scanPrompt(text, "Audit-Only").decision).toBe("ALLOW");
   });
 
+  it("classifies a PAN card identifier and API key as restricted screenshot text", () => {
+    const result = scanPrompt("PAN: ABCDE1234F · API key: sk-demo-0123456789abcdef");
+
+    expect(result.classification).toBe("Restricted");
+    expect(result.score).toBe(84);
+    expect(result.categories).toContain("PAN");
+    expect(result.categories).toContain("API key");
+    expect(scanPrompt("PAN: ABCDE1234F · API key: sk-demo-0123456789abcdef", "Strict Zero-Trust").decision).toBe("BLOCK");
+  });
+
   it("supports simple custom keyword actions and rejects risky regex syntax", () => {
     const result = scanPrompt("The codename is Project Titan.", "Balanced Productivity", [
       { id: "rule-1", name: "Project codename", match: "Keyword", pattern: "Project Titan", severity: "High", action: "Block", enabled: true },
