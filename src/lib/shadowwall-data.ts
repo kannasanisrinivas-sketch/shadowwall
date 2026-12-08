@@ -390,7 +390,7 @@ export function scanPrompt(
   customRules: readonly CustomRule[] = [],
 ): ScanResult {
   let sanitizedText = input.slice(0, 20_000);
-  let classification: DataClass = "Public";
+  let classification = "Public" as DataClass;
   const categories: string[] = [];
   const tokenValues: Record<string, string> = {};
   const counts: Record<string, number> = {};

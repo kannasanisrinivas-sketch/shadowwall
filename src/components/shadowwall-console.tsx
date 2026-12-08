@@ -319,8 +319,7 @@ function ScreenshotInspector({ policy, rules, onMessage }: { policy: PolicyPrese
       try {
         const output = await worker.recognize(file);
         extractedText = output.data.text;
-        const words = output.data.words ?? [];
-        averageConfidence = words.length ? Math.round(words.reduce((total, word) => total + word.confidence, 0) / words.length) : 0;
+        averageConfidence = Math.round(output.data.confidence ?? 0);
       } finally {
         await worker.terminate();
       }
@@ -378,9 +377,9 @@ function ScreenshotInspector({ policy, rules, onMessage }: { policy: PolicyPrese
         <section className="surface-frame min-w-0">
           <PanelTitle icon={Eye} title="Screenshot & Image OCR Inspector" action={<Badge variant="outline" className="gap-1.5 border-success/25 bg-success/5 text-[0.65rem] text-success"><LockKeyhole className="size-3" /> LOCAL OCR</Badge>} />
           <div className="space-y-4 p-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)]">
               <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={processing}><Upload /> Upload image</Button>
-              <Button onClick={simulateScreenshot} disabled={processing}><ScanSearch /> Simulate Confidential Screenshot (PAN Card + API Key)</Button>
+              <Button className="h-auto min-h-9 whitespace-normal py-2 text-left leading-5" onClick={simulateScreenshot} disabled={processing}><ScanSearch /> Simulate Confidential Screenshot (PAN Card + API Key)</Button>
               <input ref={fileRef} type="file" accept="image/*" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void inspectImage(file); event.currentTarget.value = ""; }} />
             </div>
             {imageSource ? <div className="space-y-2">
@@ -482,8 +481,8 @@ function DashboardView({
                 <XAxis dataKey="time" axisLine={false} tickLine={false} />
                 <YAxis axisLine={false} tickLine={false} />
                 <ChartTooltip />
-                <Line type="monotone" dataKey="approved" name="Approved" stroke="var(--chart-3)" strokeWidth={2.2} dot={false} activeDot={{ r: 4 }} />
-                <Line type="monotone" dataKey="unapproved" name="Unapproved" stroke="var(--chart-2)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                <Line isAnimationActive={false} type="monotone" dataKey="approved" name="Approved" stroke="var(--chart-3)" strokeWidth={2.2} dot={false} activeDot={{ r: 4 }} />
+                <Line isAnimationActive={false} type="monotone" dataKey="unapproved" name="Unapproved" stroke="var(--chart-2)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -499,7 +498,7 @@ function DashboardView({
             <div className="h-48 min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={severityData} dataKey="value" nameKey="name" innerRadius={56} outerRadius={78} paddingAngle={4} stroke="none">
+                  <Pie isAnimationActive={false} data={severityData} dataKey="value" nameKey="name" innerRadius={56} outerRadius={78} paddingAngle={4} stroke="none">
                     {severityData.map((item) => <Cell key={item.name} fill={item.fill} />)}
                   </Pie>
                   <ChartTooltip />
@@ -532,7 +531,7 @@ function DashboardView({
                 <XAxis dataKey="department" axisLine={false} tickLine={false} />
                 <YAxis domain={[0, 100]} axisLine={false} tickLine={false} />
                 <ChartTooltip />
-                <Bar dataKey="score" name="Risk score" fill="var(--chart-3)" radius={[3, 3, 0, 0]} maxBarSize={34} />
+                <Bar isAnimationActive={false} dataKey="score" name="Risk score" fill="var(--chart-3)" radius={[3, 3, 0, 0]} maxBarSize={34} />
               </BarChart>
             </ResponsiveContainer>
           </div>
