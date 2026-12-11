@@ -32,3 +32,7 @@ use the editor.
 ## Project architecture
 
 - Keep ShadowWall's seeded tenant fixtures and local inspection logic in browser-safe pure modules, with UI state owned by the console; this keeps raw prompts in memory only and leaves a clear seam for a future authenticated Cloud integration.
+
+## Authentication and tenant access
+
+- Keep company profiles and membership in Lovable Cloud with row-level access rules; store authorization roles in a separate protected `user_roles` table, and grant roles only through verified onboarding flows to prevent self-promotion.
